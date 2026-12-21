@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var statusColor by mutableStateOf(Color(0xFF8B98A5))
     private var autoRoot by mutableStateOf(false)
     private var safeMode by mutableStateOf(false)
+    private var softRebooting by mutableStateOf(false)
     private var showRunConfirm by mutableStateOf(false)
     private var showAutoConfirm by mutableStateOf(false)
     private val logs = mutableStateListOf<String>()
@@ -125,7 +126,7 @@ class MainActivity : ComponentActivity() {
             .daemon(false)
             .processNameSuffix("roottimer")
             .debuggable(false)
-            .version(2)
+            .version(3)
         boundArgs = args
         runCatching { Shizuku.bindUserService(args, conn) }
     }
@@ -188,6 +189,10 @@ class MainActivity : ComponentActivity() {
                             .edit().putBoolean(Prefs.SAFE_MODE, checked).apply()
                         if (checked) appendLog("safe mode: next run blocks modules + script dirs")
                         else appendLog("safe mode off: next run restores modules + script dirs")
+                    },
+                    softRebooting = softRebooting,
+                    onSoftRestartToggle = { checked ->
+                        if (checked) startSoftRestart() else softRebooting = false
                     },
                 )
 
@@ -320,6 +325,49 @@ class MainActivity : ComponentActivity() {
             requestPermissions(
                 arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF
             )
+        }
+    }
+
+    private fun startSoftRestart() {
+        if (running.get()) {
+            softRebooting = false
+            return
+        }
+        if (rootDot != Accent) {
+            softRebooting = false
+            appendLog(getString(R.string.log_soft_reboot_not_rooted))
+            setStatus(getString(R.string.status_soft_reboot_not_rooted), Warn)
+            return
+        }
+        val svc = boundService
+        if (svc == null) {
+            softRebooting = false
+            appendLog(getString(R.string.log_soft_reboot_not_rooted))
+            setStatus(getString(R.string.status_soft_reboot_not_rooted), Warn)
+            return
+        }
+        softRebooting = true
+        setStatus(getString(R.string.status_soft_rebooting), Warn)
+        appendLog(getString(R.string.log_soft_reboot))
+        val cb = object : IRootCallback.Stub() {
+            override fun onLog(line: String) {
+                main.post { appendLog(line) }
+            }
+
+            override fun onComplete(exitCode: Int, ksuLoaded: Boolean) {
+                main.post {
+                    softRebooting = false
+                    if (exitCode != 0) {
+                        appendLog(getString(R.string.log_soft_reboot_failed_fmt, exitCode))
+                        setStatus(getString(R.string.status_soft_reboot_failed), Danger)
+                    }
+                }
+            }
+        }
+        runCatching { svc.runSoftRestart(cb) }.onFailure {
+            softRebooting = false
+            appendLog("error: ${it.message}")
+            setStatus(getString(R.string.status_error), Danger)
         }
     }
 

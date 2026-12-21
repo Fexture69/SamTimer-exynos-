@@ -41,6 +41,16 @@
     <string name="auto_title">Auto-root after reboot</string>
     <string name="auto_desc">Waits for Shizuku on boot, then runs automatically · disables itself on failure</string>
 
+    <!-- Soft reboot (reload modules, keep root) -->
+    <string name="soft_title">Soft reboot (load modules)</string>
+    <string name="soft_desc">Restart zygote and rerun module stages so Zygisk modules load · root stays live</string>
+    <string name="status_soft_rebooting">Soft rebooting — restarting framework…</string>
+    <string name="status_soft_reboot_not_rooted">Root first, then use soft reboot</string>
+    <string name="status_soft_reboot_failed">Soft reboot failed — check the log</string>
+    <string name="log_soft_reboot">soft reboot: reloading module stages and restarting zygote (root kept)</string>
+    <string name="log_soft_reboot_not_rooted">soft reboot needs live root — root first</string>
+    <string name="log_soft_reboot_failed_fmt">soft reboot failed (exit=%1$d)</string>
+
     <!-- Safe boot: block KSU modules + boot script dirs (breach recovery) -->
     <string name="safe_title">Safe boot (block modules)</string>
     <string name="safe_desc">Next run disables every KSU module and parks service.d / post-fs-data.d — for a module that boot-loops the phone · turn off to restore on the run after</string>

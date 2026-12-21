@@ -53,12 +53,22 @@ val buildPayload by tasks.registering(Exec::class) {
             ?: throw GradleException(
                 "NDK not found — set ANDROID_NDK_HOME or ndk.dir in local.properties"
             )
-        val cc = "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang"
+        val osName = System.getProperty("os.name").lowercase()
+        val hostTag = when {
+            osName.contains("win") -> "windows-x86_64"
+            osName.contains("mac") -> "darwin-x86_64"
+            else -> "linux-x86_64"
+        }
+        val cc = if (hostTag == "windows-x86_64")
+            "$ndk/toolchains/llvm/prebuilt/$hostTag/bin/clang.exe"
+        else
+            "$ndk/toolchains/llvm/prebuilt/$hostTag/bin/aarch64-linux-android34-clang"
         if (!file(cc).exists()) throw GradleException("clang not found: $cc")
         out.parentFile.mkdirs()
         logger.lifecycle("payload: $src -> $out")
         commandLine(
             cc,
+            "--target=aarch64-linux-android34",
             "-O2", "-std=gnu11", "-static",
             "-ffunction-sections", "-fdata-sections",
             src.absolutePath, "-o", out.absolutePath

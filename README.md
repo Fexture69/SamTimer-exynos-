@@ -37,7 +37,7 @@ Use at your own risk. The authors take no responsibility for data loss, bricked 
 
 This is a **temporary** root method for devices you own or are explicitly authorized to test. The exploit is a probabilistic kernel UAF — a failed run can leave the system unstable until the next reboot. Rebooting always restores the phone to a clean, unrooted state.
 
->  **soft reboot button-:** give app superuser to make it work
+> **Soft reboot:** do not use the KernelSU-Next manager's soft reboot button on this build — its emulated `stop`/`start` path resets `sys.boot_completed` and trips Samsung CrashRecovery into a RescueParty warm reboot. Hard reboot to clear root. For a framework-only restart that keeps the live module and reloads Zygisk modules, clear both rescue counters (`crashrecovery.rescue_boot_count`, `sys.rescue_boot_count`), run `/data/local/tmp/samtimer/ksud post-fs-data`, `services`, and `boot-completed` (late-load skips post-fs-data, so this is what starts Zygisk Next's daemon), then run `setprop ctl.restart zygote`; the app's **Soft reboot (load modules)** switch (enabled once rooted) runs `/data/local/tmp/samtimer/soft_restart.sh` with the same sequence, and the opt-in stage probe armed by `/data/local/tmp/samtimer/softreboot_test` does it automatically and records `pre_reboot.txt` in `/data/local/tmp/diag`.
 
 ---
 
@@ -48,6 +48,11 @@ Tested and confirmed working on:
 - **Galaxy S24 FE (Exynos 2400e)** — `SM-S721B` / `r12s`, kernel `6.1.162-android14-11`, One UI 9 *(uses the e1s / Exynos 2400 profile — identical architecture)*
 - **Galaxy S24 (Exynos 2400)** — `SM-S921N` / `e1s` *(original upstream test device)*
 - **S24 / S24+ / S24 FE / S25 FE**  confirmed on both the September and October security patches
+- **Galaxy S24+ (Exynos 2400)** — `SM-S926B` / `e2s`, India `S926BXXSJEZK1` on Android 17 / One UI 9 (SDK 37), kernel `6.1.162-android14-11` — verified 2026-12-21; see [`targets/S926BXXSJEZK1/BUILD.md`](targets/S926BXXSJEZK1/BUILD.md)
+
+### Device profiles
+
+- `SM-S926B` / `S926BXXSJEZK1`: [`targets/S926BXXSJEZK1/BUILD.md`](targets/S926BXXSJEZK1/BUILD.md) + [`offsets.h`](targets/S926BXXSJEZK1/offsets.h) (compiled copy: `app/src/main/cpp/offsets.h`)
 
 ---
 
@@ -65,6 +70,7 @@ Tested and confirmed working on:
 - Confirmation dialog before every run; **re-root** button stays available when already rooted
 - **Auto-root after reboot** — boot receiver → WorkManager chain that waits 3 minutes for the system to settle, waits for Shizuku, then runs the chain headless with progress notifications. A failed run disables the option itself (boot-loop protection); a manual run pressed inside the 3-minute post-boot window is held back with a countdown instead of being thrown at a still-busy system
 - **Safe boot (block modules)** — one-run panic recovery for a bad module: the payload reads the toggle straight out of the app's prefs XML at stage time (DirtyFrag pattern — no relay file). Enabled: every KernelSU module dir gets a `disable` flag and `service.d` / `post-fs-data.d` are parked; turn the switch off and the next run restores everything (the auto-root chain re-establishes root every boot regardless, so the fix reaches you even if the phone boot-looped)
+- **Soft reboot (load modules)** — enabled once rooted: clears both CrashRecovery rescue counters, reruns `post-fs-data` / `services` / `boot-completed` module stages (starts Zygisk Next's daemon) and runs `setprop ctl.restart zygote`. Kernelsu stays live and Zygisk modules load in the new zygote; the manager's own Soft reboot button remains unsafe on this build
 - The exploit payload is compiled automatically by Gradle — `assembleDebug` always ships a fresh binary
 
 ---

@@ -1209,6 +1209,66 @@ static void build_payload(unsigned char *buf, size_t off,
  *     set system property" crash loop -> UI restart -> panic).
  *   - NO daemon start, NO --version probe (a direct ksud exec gets
  *     KDP-killed and only adds "Killed" noise), NO pm/find ladder. */
+/*
+ * Stage-triggered framework-restart probe (armed by the softreboot_test
+ * marker).  Android 17 rejects sys.powerctl=reboot,userspace, and the stock
+ * ksud soft-reboot (stop/start with sys.boot_completed=0) trips Samsung
+ * CrashRecovery into RescueParty on this build.  A detached shell cannot do
+ * this safely: the stage shell dies at the late-load call and its toolbox
+ * domain loses /proc/modules + setprop access once ksud re-enables SELinux.
+ * Instead the stage copies this one-shot hook into /data/adb/late-load.d/;
+ * ksud runs it as root in its own KSU domain right after the module loads.
+ * It spawns a short-lived subshell so ksud finishes its own stages first,
+ * then clears both rescue boot counters, re-runs the module post-fs-data /
+ * service / boot-completed stages (late-load skips post-fs-data, so without
+ * this Zygisk Next's daemon is never started), and restarts zygote.
+ */
+static void write_soft_reboot_script(void)
+{
+    static const char script[] =
+        "#!/system/bin/sh\n"
+        "rm -f /data/adb/late-load.d/samtimer-softboot.sh\n"
+        "[ -f /data/local/tmp/samtimer/softreboot_test ] || exit 0\n"
+        "PATH=/system/bin:/vendor/bin:/sbin\n"
+        "L=/data/local/tmp/diag/softreboot_test.log\n"
+        "echo \"hook start uptime=$(cat /proc/uptime) \" "
+        "\"ctx=$(cat /proc/self/attr/current 2>/dev/null)\" > \"$L\"\n"
+        "(\n"
+        "  sleep 8\n"
+        "  echo \"pre uptime=$(cat /proc/uptime) \" "
+        "\"boot_id=$(cat /proc/sys/kernel/random/boot_id) \" "
+        "\"ctx=$(cat /proc/self/attr/current 2>/dev/null)\" "
+        "> /data/local/tmp/diag/pre_reboot.txt\n"
+        "  chmod 644 /data/local/tmp/diag/pre_reboot.txt \"$L\" 2>/dev/null\n"
+        "  setprop crashrecovery.rescue_boot_count 0\n"
+        "  setprop sys.rescue_boot_count 0\n"
+        "  echo \"counts crash=$(getprop crashrecovery.rescue_boot_count) \" "
+        "\"sys=$(getprop sys.rescue_boot_count)\" >> \"$L\"\n"
+        "  K=/data/local/tmp/samtimer/ksud\n"
+        "  echo 'ksud post-fs-data' >> \"$L\"\n"
+        "  $K post-fs-data >> \"$L\" 2>&1\n"
+        "  echo \"post-fs-data rc=$?\" >> \"$L\"\n"
+        "  echo 'ksud services' >> \"$L\"\n"
+        "  $K services >> \"$L\" 2>&1\n"
+        "  echo \"services rc=$?\" >> \"$L\"\n"
+        "  echo 'ksud boot-completed' >> \"$L\"\n"
+        "  $K boot-completed >> \"$L\" 2>&1\n"
+        "  echo \"boot-completed rc=$?\" >> \"$L\"\n"
+        "  echo 'ctl.restart zygote' >> \"$L\"\n"
+        "  setprop ctl.restart zygote\n"
+        "  echo \"ctl.restart rc=$?\" >> \"$L\"\n"
+        ") </dev/null >/dev/null 2>&1 &\n"
+        "exit 0\n";
+    int fd = open("/data/local/tmp/samtimer/soft_reboot_test.sh",
+                  O_WRONLY | O_CREAT | O_TRUNC, 0755);
+
+    if (fd < 0)
+        return;
+    (void)!write(fd, script, sizeof(script) - 1);
+    close(fd);
+    (void)chmod("/data/local/tmp/samtimer/soft_reboot_test.sh", 0755);
+}
+
 static void write_ksu_script(void)
 {
     static const char script[] =
@@ -1218,6 +1278,29 @@ static void write_ksu_script(void)
         /* The parent only frees the spray pool (the forged cred lives in
          * one of those pages) when this marker reads "done". */
         "echo pending > /data/local/tmp/samtimer/cleanup.ok\n"
+/* Crash forensics first: pstore and the RescueParty last_kmsg can only
+* be copied out while this root context exists, and the stage tail is
+* not guaranteed to run. */
+"mkdir -p /data/local/tmp/diag 2>/dev/null; "
+"for f in /sys/fs/pstore/*; do cp \"$f\" /data/local/tmp/diag/ "
+"2>/dev/null; done; "
+"cp /data/system/dropbox/SYSTEM_LAST_KMSG* /data/local/tmp/diag/ "
+"2>/dev/null; "
+"cp /data/system/dropbox/SYSTEM_RESTART@* /data/local/tmp/diag/ "
+"2>/dev/null; "
+"chmod 777 /data/local/tmp/diag 2>/dev/null; "
+"chmod 644 /data/local/tmp/diag/* 2>/dev/null; "
+"echo \"[ksu] diag files=$(ls /data/local/tmp/diag 2>/dev/null | wc -l)\"\n"
+        /* Launch the opt-in restart probe via ksud's own late-load.d hook:
+         * the stage shell loses access at late-load, while ksud runs this
+         * hook as root in the KSU domain right after the module is live. */
+        "if [ -f /data/local/tmp/samtimer/softreboot_test ]; then\n"
+        "  mkdir -p /data/adb/late-load.d\n"
+        "  cp /data/local/tmp/samtimer/soft_reboot_test.sh "
+        "/data/adb/late-load.d/samtimer-softboot.sh\n"
+        "  chmod 0755 /data/adb/late-load.d/samtimer-softboot.sh\n"
+        "  echo '[ksu] soft-reboot test: late-load hook armed'\n"
+        "fi\n"
         /* Safe-mode toggle: read the app's SharedPreferences XML directly
          * (DirtyFrag pattern) instead of a relay marker the app stages --
          * one source of truth, nothing to stage or race, the state is live
@@ -1294,12 +1377,12 @@ static void write_ksu_script(void)
         "if /system/bin/logcat --version 2>/dev/null | "
         "grep -qiE 'ksud|kernelsu'; then\n"
         "  echo '[ksu] bind mount active, exec via logcat path'\n"
-        "  /system/bin/logcat late-load "
+        "  /system/bin/logcat late-load --allow-shell "
         "--package-name com.rifsxd.ksunext\n"
         "  RC=$?\n"
         "else\n"
         "  echo '[ksu] no bind mount; direct exec (KDP may kill)'\n"
-        "  \"$KSUD\" late-load "
+        "  \"$KSUD\" late-load --allow-shell "
         "--package-name com.rifsxd.ksunext\n"
         "  RC=$?\n"
         "fi\n"
@@ -1359,6 +1442,7 @@ static void write_ksu_script(void)
         "if [ $BAD = 0 ]; then "
         "echo done > /data/local/tmp/samtimer/cleanup.ok; "
         "else echo refused > /data/local/tmp/samtimer/cleanup.ok; fi\n";
+    write_soft_reboot_script();
     int fd = open("/data/local/tmp/ksu_stage.sh",
                   O_WRONLY | O_CREAT | O_TRUNC, 0755);
 

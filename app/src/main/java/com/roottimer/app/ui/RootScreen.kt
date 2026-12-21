@@ -90,6 +90,8 @@ fun RootScreen(
     onAutoToggle: (Boolean) -> Unit,
     safeMode: Boolean,
     onSafeToggle: (Boolean) -> Unit,
+    softRebooting: Boolean,
+    onSoftRestartToggle: (Boolean) -> Unit,
 ) {
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -292,6 +294,42 @@ fun RootScreen(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = OnAccent,
                             checkedTrackColor = Warn,
+                            uncheckedThumbColor = TextSecondary,
+                            uncheckedTrackColor = Surface2
+                        )
+                    )
+                }
+
+                HorizontalDivider(
+                    Modifier.padding(horizontal = 18.dp),
+                    color = Surface2
+                )
+
+                // ── Soft reboot switch: rerun module stages + restart zygote ──
+                Row(
+                    Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.soft_title),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            stringResource(R.string.soft_desc),
+                            fontSize = 11.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = softRebooting,
+                        onCheckedChange = onSoftRestartToggle,
+                        enabled = rootDot == Accent && !isRunning && !softRebooting,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = OnAccent,
+                            checkedTrackColor = Accent,
                             uncheckedThumbColor = TextSecondary,
                             uncheckedTrackColor = Surface2
                         )

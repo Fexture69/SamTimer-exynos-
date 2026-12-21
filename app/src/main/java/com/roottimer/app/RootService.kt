@@ -35,6 +35,19 @@ class RootService(private val context: Context) : IRootService.Stub() {
         private const val KSUD_STAGE_PATH = "/data/local/tmp/.ksud-stage"
         private const val TRACE_BUF = "/sys/kernel/tracing/buffer_size_kb"
         private const val INJECT_TIMEOUT_SEC = 420L
+
+        /** Module-effective framework restart; must run as root via ksud su. */
+        private val SOFT_RESTART_SCRIPT = """
+#!/system/bin/sh
+K=$WORK_DIR/ksud
+[ "${'$'}(id -u)" = 0 ] || { echo "must run as root"; exit 1; }
+setprop crashrecovery.rescue_boot_count 0
+setprop sys.rescue_boot_count 0
+"${'$'}K" post-fs-data
+"${'$'}K" services
+"${'$'}K" boot-completed
+setprop ctl.restart zygote
+""".trimIndent() + "\n"
     }
 
     override fun isReady(): Boolean {
@@ -52,6 +65,105 @@ class RootService(private val context: Context) : IRootService.Stub() {
     }
 
     override fun destroy() {}
+
+    override fun runSoftRestart(callback: IRootCallback?) {
+        if (callback == null) return
+        if (!running.compareAndSet(false, true)) {
+            callback.onLog("error: another operation is already in progress")
+            callback.onComplete(1, false)
+            return
+        }
+        Thread({
+            var rc = 1
+            try {
+                rc = runSoftRestartChain(callback)
+            } catch (e: Exception) {
+                runCatching { callback.onLog("error: ${e.message}") }
+            } finally {
+                runCatching { callback.onComplete(rc, isRooted()) }
+                running.set(false)
+            }
+        }, "rt-soft-restart").start()
+    }
+
+    private fun runSoftRestartChain(callback: IRootCallback): Int {
+        val uid = Process.myUid()
+        if (uid != 2000 && uid != 0) {
+            log(callback, "error: not running as shell/root (uid=$uid)")
+            return 1
+        }
+        if (!isRooted()) {
+            log(callback, "error: root is not live — root first")
+            return 1
+        }
+        val workDir = File(WORK_DIR)
+        if (!(workDir.isDirectory || workDir.mkdirs())) {
+            log(callback, "error: cannot create $WORK_DIR")
+            return 1
+        }
+        val ksud = File(workDir, "ksud")
+        if (!ksud.isFile) {
+            log(callback, "error: ksud missing at ${ksud.absolutePath}")
+            return 1
+        }
+        val script = File(workDir, "soft_restart.sh")
+        val logFile = File(workDir, "soft_restart.log")
+        try {
+            script.writeText(SOFT_RESTART_SCRIPT)
+            if (!script.setExecutable(true, false)) {
+                log(callback, "warn: chmod +x soft_restart.sh failed")
+            }
+        } catch (e: IOException) {
+            log(callback, "error: cannot stage soft_restart.sh: ${e.message}")
+            return 1
+        }
+
+        log(callback, "soft reboot: reloading module stages, then restarting zygote (root kept)")
+        val proc = try {
+            ProcessBuilder(ksud.absolutePath, "debug", "su")
+                .directory(workDir)
+                .redirectErrorStream(true)
+                .start()
+        } catch (e: IOException) {
+            log(callback, "error: cannot start ksud su: ${e.message}")
+            return 1
+        }
+        val tail = Thread({
+            try {
+                proc.inputStream.bufferedReader().useLines { lines ->
+                    for (line in lines) log(callback, line)
+                }
+            } catch (_: Exception) {
+            }
+        }, "rt-soft-tail")
+        tail.isDaemon = true
+        tail.start()
+        try {
+            proc.outputStream.bufferedWriter().use { w ->
+                w.write("sh ${script.absolutePath} > ${logFile.absolutePath} 2>&1\n")
+            }
+        } catch (e: IOException) {
+            proc.destroy()
+            log(callback, "error: feeding ksud su failed: ${e.message}")
+            return 1
+        }
+        val finished = runCatching {
+            proc.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
+        }.getOrDefault(false)
+        if (!finished) {
+            proc.destroy()
+            log(callback, "error: soft reboot helper did not finish in 30s")
+            return 1
+        }
+        val rc = proc.exitValue()
+        tail.join(1000)
+        if (rc == 0) {
+            log(callback, "soft reboot helper finished — framework restarting")
+        } else {
+            log(callback, "error: soft reboot helper exited rc=$rc")
+        }
+        return rc
+    }
 
     override fun runExploit(callback: IRootCallback?) {
         if (callback == null) return

@@ -155,6 +155,26 @@ present at `/system/bin/su` on this setup.
 `--target=aarch64-linux-android34` to clang. Previously the task hard-coded the
 Linux `aarch64-linux-android34-clang` path and could not build on Windows.
 
+### 6. SU compatibility (`su_compat`) disabled: apps could not access root
+
+- **Symptom:** KernelSU-Next showed `SUCOMPAT DISABLED` and apps granted `ROOT`
+  in Superuser still failed to obtain root. There is no `/system/bin/su` file on
+  this setup.
+- **Cause:** KernelSU-Next's `su_compat` feature was **supported but disabled**
+  (`ksud feature get su_compat` -> `Value: 0`). This feature intercepts an
+  app's `/system/bin/su` call and redirects it to ksud; with it off only the
+  KernelSU-native root path (`/data/local/tmp/samtimer/ksud debug su`) worked.
+  The saved feature state/config had it turned off.
+- **Fix (verified):**
+  `/data/local/tmp/samtimer/ksud feature set su_compat 1` followed by
+  `/data/local/tmp/samtimer/ksud feature save` (the manager's
+  **Settings -> SU compatibility** toggle does the same and saves the config).
+  `feature get su_compat` then reports `Value: 1, Status: enabled`, and
+  `su -c id` from shell returns `uid=0(root) ... context=u:r:ksu:s0`. The value
+  is persisted in `/data/adb/ksu/.feature_config`; on a fresh re-root verify it
+  is still enabled, as the manager's setting is the source of truth for an
+  interactive manager session.
+
 ## Verification record (2026-12-21)
 
 ### Verified
@@ -174,6 +194,9 @@ Linux `aarch64-linux-android34-clang` path and could not build on Windows.
   `zn-nsdaemon-zygote` PID `25841`, `inject_state:1`,
   `modules64:2,zygisk_vector,hma_oss_zygisk`, `modules_with_issue:0`, and the
   switch reset to unchecked after the app relaunched.
+- SU compatibility fix (11:28 IST): `su_compat` was enabled and saved; `su -c
+  id` from shell returned `uid=0(root) ... u:r:ksu:s0` and the manager badge no
+  longer reflects disabled after refreshing.
 - Earlier manual safe restart (10:41 IST) likewise preserved the kernel boot
   ID and uptime across the zygote restart, confirming that `ctl.restart zygote`
   with both counters cleared does not trip RescueParty.
@@ -234,6 +257,10 @@ Linux `aarch64-linux-android34-clang` path and could not build on Windows.
   for Zygisk Next (it starts `zygiskd daemon`), followed by `services` and
   `boot-completed`. A bare zygote restart leaves all Zygisk modules unloaded
   with `User requested to exit!` in the manager.
+- **App root access needs `su_compat` enabled:** keep Settings -> SU
+  compatibility on (or run `ksud feature set su_compat 1` + `ksud feature
+  save`) so authorized apps can use `su`; the manager's saved feature config
+  is `/data/adb/ksu/.feature_config`.
 - **`--allow-shell` trade-off:** while the module is live, adb-authorized shell
   uid 2000 can obtain root with `/data/local/tmp/samtimer/ksud debug su`; keep
   the device physically trusted or hard-reboot when done.

@@ -79,6 +79,7 @@ Tested and confirmed working on:
 
 1. **Shizuku**, running via wireless debugging. For auto-root: enable Shizuku's boot auto-start and grant its permission to SamTimer once.
 2. **KernelSU-Next manager** (`com.rifsxd.ksunext`) installed — `su` is only granted to apps the manager authorizes.
+3. In KernelSU-Next, keep **Settings → SU compatibility** enabled so authorized apps can gain root via `su`. If the dashboard shows `SUCOMPAT DISABLED`, turn it on (or run `ksud feature set su_compat 1` and `ksud feature save` as root).
 
 ---
 

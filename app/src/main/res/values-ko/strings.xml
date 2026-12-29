@@ -3,9 +3,12 @@
     <!-- Header -->
     <string name="app_name">SamTimer</string>
     <string name="app_title">SamTimer</string>
+    <string name="app_version">v1.2</string>
     <string name="app_subtitle">CVE-2026-98260 · Samsung Kernel LPE</string>
 
     <!-- Root status -->
+    <string name="root_status">루팅 상태</string>
+    <string name="shizuku_name">Shizuku</string>
     <string name="root_checking">확인 중…</string>
     <string name="root_rooted">루팅 됨</string>
     <string name="root_not_rooted">루팅 안 됨</string>
@@ -38,6 +41,9 @@
     <string name="status_error">실행 오류</string>
 
     <!-- Auto-root -->
+    <string name="automation">자동화</string>
+    <string name="safety">안전</string>
+    <string name="actions">작업</string>
     <string name="auto_title">재부팅 후 자동 루트</string>
     <string name="auto_desc">부팅 시 Shizuku 대기 → 자동 실행 · 실패 시 자동 해제</string>
 
@@ -62,6 +68,9 @@
 
     <!-- Log -->
     <string name="log_label">LOG</string>
+    <string name="expand_log">로그 펼치기</string>
+    <string name="collapse_log">로그 접기</string>
+    <string name="empty_log">아직 로그가 없습니다</string>
     <string name="log_run_started">run started</string>
     <string name="log_root_ok">ROOT OK — 매니저에서 su 승인 후 사용 (재부팅 시 초기화)</string>
     <string name="log_unverified">exit 0 이지만 KSU 미확인 — 로그 확인</string>

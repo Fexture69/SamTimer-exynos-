@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- One ink, transparent counters: the same silhouette works as a themed mask. -->
+    <path
+        android:pathData="M48,26.5H60 M54,27V34 M71,41L75,37 M54,34a23.5,23.5 0,1 1,0 47a23.5,23.5 0,1 1,0 -47Z"
+        android:strokeColor="#34D399"
+        android:strokeLineCap="round"
+        android:strokeWidth="6" />
+    <path
+        android:pathData="M31,58H43L49.5,46L58,69L64.5,58H77"
+        android:strokeColor="#34D399"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5" />
+</vector>

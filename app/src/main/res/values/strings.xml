@@ -3,9 +3,12 @@
     <!-- Header -->
     <string name="app_name">SamTimer</string>
     <string name="app_title">SamTimer</string>
+    <string name="app_version">v1.2</string>
     <string name="app_subtitle">CVE-2026-98260 · Samsung Kernel LPE</string>
 
     <!-- Root status -->
+    <string name="root_status">Root status</string>
+    <string name="shizuku_name">Shizuku</string>
     <string name="root_checking">Checking…</string>
     <string name="root_rooted">Rooted</string>
     <string name="root_not_rooted">Not rooted</string>
@@ -38,6 +41,9 @@
     <string name="status_error">Execution error</string>
 
     <!-- Auto-root -->
+    <string name="automation">Automation</string>
+    <string name="safety">Safety</string>
+    <string name="actions">Actions</string>
     <string name="auto_title">Auto-root after reboot</string>
     <string name="auto_desc">Waits for Shizuku on boot, then runs automatically · disables itself on failure</string>
 
@@ -62,6 +68,9 @@
 
     <!-- Log -->
     <string name="log_label">LOG</string>
+    <string name="expand_log">Expand log</string>
+    <string name="collapse_log">Collapse log</string>
+    <string name="empty_log">No log entries yet</string>
     <string name="log_run_started">run started</string>
     <string name="log_root_ok">ROOT OK — grant su in the manager app (cleared on reboot)</string>
     <string name="log_unverified">exit 0 but KSU unverified — check the log</string>

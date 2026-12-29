@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.AlertDialog
@@ -26,6 +27,7 @@ import com.roottimer.app.ui.Accent
 import com.roottimer.app.ui.Danger
 import com.roottimer.app.ui.RootScreen
 import com.roottimer.app.ui.RootTimerColors
+import com.roottimer.app.ui.RootTimerTypography
 import com.roottimer.app.ui.TextPrimary
 import com.roottimer.app.ui.TextSecondary
 import com.roottimer.app.ui.Warn
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var isRunning by mutableStateOf(false)
     private var statusText by mutableStateOf("")
     private var statusColor by mutableStateOf(Color(0xFF8B98A5))
+    private var settleProgress by mutableStateOf<Float?>(null)
     private var autoRoot by mutableStateOf(false)
     private var safeMode by mutableStateOf(false)
     private var softRebooting by mutableStateOf(false)
@@ -133,7 +136,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         autoRoot = getSharedPreferences(Prefs.NAME, MODE_PRIVATE)
             .getBoolean(Prefs.AUTO_ROOT, false)
         safeMode = getSharedPreferences(Prefs.NAME, MODE_PRIVATE)
@@ -158,7 +164,7 @@ class MainActivity : ComponentActivity() {
         updateRootBadge()
 
         setContent {
-            MaterialTheme(colorScheme = RootTimerColors) {
+            MaterialTheme(colorScheme = RootTimerColors, typography = RootTimerTypography) {
                 RootScreen(
                     rootLabel = rootLabel,
                     rootDetail = rootDetail,
@@ -167,6 +173,7 @@ class MainActivity : ComponentActivity() {
                     shizukuDot = shizukuDot,
                     statusText = statusText,
                     statusColor = statusColor,
+                    settleProgress = settleProgress,
                     runLabel = runLabel,
                     runEnabled = runEnabled,
                     isRunning = isRunning,
@@ -427,7 +434,12 @@ class MainActivity : ComponentActivity() {
             var left = remainMs
             while (left > 0) {
                 main.post {
-                    setStatus(getString(R.string.status_settle_fmt, (left + 999) / 1000), Warn)
+                    val remaining = left
+                    setStatus(
+                        getString(R.string.status_settle_fmt, (remaining + 999) / 1000),
+                        Warn,
+                        progress = 1f - remaining.toFloat() / BOOT_SETTLE_MS
+                    )
                 }
                 val step = minOf(1_000L, left)
                 Thread.sleep(step)
@@ -493,9 +505,10 @@ class MainActivity : ComponentActivity() {
         logs.add(line)
     }
 
-    private fun setStatus(text: String, color: Color) {
+    private fun setStatus(text: String, color: Color, progress: Float? = null) {
         statusText = text
         statusColor = color
+        settleProgress = progress
     }
 
     companion object {

@@ -1,35 +1,49 @@
 package com.roottimer.app.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -37,40 +51,33 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.roottimer.app.R
 
-/** One app-level status line: dot + label + colored text. */
-@Composable
-fun StatusRow(label: String, value: String, dotColor: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(9.dp)
-                .background(dotColor, CircleShape)
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextSecondary
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.labelLarge,
-            color = dotColor,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
+private val PanelShape = RoundedCornerShape(20.dp)
+private val PanelBorder = BorderStroke(1.dp, Outline)
+private val Gutter = 16.dp
 
 @Composable
 fun RootScreen(
@@ -81,6 +88,7 @@ fun RootScreen(
     shizukuDot: Color,
     statusText: String,
     statusColor: Color,
+    settleProgress: Float?,
     runLabel: String,
     runEnabled: Boolean,
     isRunning: Boolean,
@@ -93,313 +101,319 @@ fun RootScreen(
     softRebooting: Boolean,
     onSoftRestartToggle: (Boolean) -> Unit,
 ) {
-    Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            // ── Header ────────────────────────────────────────────────
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.Bolt,
-                        contentDescription = null,
-                        tint = Accent,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        stringResource(R.string.app_title),
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Surface(
-                        color = Surface2,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            "v1.2",
-                            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
+    val rooted = rootDot == Accent
+    Box(
+        Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            Modifier.widthIn(max = 640.dp).fillMaxSize()
+                .verticalScroll(rememberScrollState()).padding(Gutter),
+            verticalArrangement = Arrangement.spacedBy(Gutter)
+        ) {
+            BrandBar()
+            Surface(shape = PanelShape, color = Surface1, border = PanelBorder) {
+                Column(
+                    Modifier.fillMaxWidth().background(
+                        Brush.linearGradient(listOf(rootDot.copy(alpha = 0.09f), Color.Transparent))
+                    ).padding(Gutter),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    RootStatus(rootLabel, rootDetail, rootDot)
+                    HorizontalDivider(color = Outline)
+                    ConnectionStatus(shizukuLabel, shizukuDot)
+                    RunButton(runLabel, runEnabled, isRunning, rooted, onRun)
+                    if (statusText.isNotBlank()) {
+                        StatusMessage(statusText, statusColor, settleProgress)
                     }
                 }
+            }
+            Surface(shape = PanelShape, color = Surface1, border = PanelBorder) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Gutter)) {
+                    ControlRow(
+                        group = stringResource(R.string.automation),
+                        title = stringResource(R.string.auto_title),
+                        description = stringResource(R.string.auto_desc),
+                        checked = autoRoot,
+                        onChange = onAutoToggle
+                    )
+                    HorizontalDivider(color = Outline)
+                    ControlRow(
+                        group = stringResource(R.string.safety),
+                        title = stringResource(R.string.safe_title),
+                        description = stringResource(R.string.safe_desc),
+                        checked = safeMode,
+                        onChange = onSafeToggle,
+                        activeColor = Warn
+                    )
+                    HorizontalDivider(color = Outline)
+                    ControlRow(
+                        group = stringResource(R.string.actions),
+                        title = stringResource(R.string.soft_title),
+                        description = stringResource(R.string.soft_desc),
+                        checked = softRebooting,
+                        onChange = onSoftRestartToggle,
+                        enabled = rooted && !isRunning && !softRebooting
+                    )
+                }
+            }
+            LogPanel(logs)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BrandBar() {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                // Remove the launcher's mask padding for the inline mark.
+                Icon(
+                    painterResource(R.drawable.ic_launcher_foreground), null,
+                    Modifier.size(36.dp).scale(1.6f), tint = Accent
+                )
                 Text(
-                    stringResource(R.string.app_subtitle),
-                    Modifier.padding(top = 2.dp),
-                    fontSize = 13.sp,
-                    color = TextSecondary
+                    stringResource(R.string.app_title),
+                    Modifier.padding(horizontal = 8.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge, color = TextPrimary
                 )
             }
+            Text(
+                stringResource(R.string.app_version),
+                Modifier.align(Alignment.CenterVertically).background(Surface2, CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = TextSecondary
+            )
+        }
+        Text(
+            stringResource(R.string.app_subtitle),
+            style = MaterialTheme.typography.bodySmall, color = TextSecondary
+        )
+    }
+}
 
-            // ── Status card ──────────────────────────────────────────
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = Surface1),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Column(Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (rootDot == Accent) Icons.Filled.CheckCircle else Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = rootDot,
-                            modifier = Modifier.size(30.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                rootLabel,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = rootDot
-                            )
-                            Text(
-                                rootDetail,
-                                fontSize = 12.sp,
-                                color = TextSecondary
+@Composable
+private fun RootStatus(label: String, detail: String, color: Color) {
+    Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    stringResource(R.string.root_status),
+                    style = MaterialTheme.typography.labelMedium, color = TextSecondary
+                )
+                Text(
+                    label, style = MaterialTheme.typography.headlineLarge,
+                    color = if (color == TextSecondary) TextPrimary else color
+                )
+            }
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(color.copy(alpha = 0.10f), radius = size.width * 0.35f)
+                    repeat(24) { index ->
+                        rotate(index * 15f) {
+                            val major = index % 3 == 0
+                            drawLine(
+                                color.copy(alpha = if (major) 1f else 0.45f),
+                                Offset(center.x, 1.dp.toPx()),
+                                Offset(center.x, (if (major) 6.dp else 3.dp).toPx()),
+                                strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round
                             )
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    HorizontalDivider(color = Color(0xFF232A34))
-                    Spacer(Modifier.height(12.dp))
-                    StatusRow("Shizuku", shizukuLabel, shizukuDot)
                 }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            // ── Run button ───────────────────────────────────────────
-            Button(
-                onClick = onRun,
-                enabled = runEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Accent,
-                    contentColor = OnAccent,
-                    disabledContainerColor = Surface2,
-                    disabledContentColor = TextSecondary
+                Icon(
+                    if (color == Accent) Icons.Filled.Check else Icons.Filled.Info,
+                    contentDescription = null, tint = color
                 )
-            ) {
-                if (isRunning) {
-                    CircularProgressIndicator(
-                        Modifier.size(22.dp),
-                        color = OnAccent,
-                        strokeWidth = 2.5.dp
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(runLabel, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                } else {
-                    Icon(
-                        if (rootDot == Accent) Icons.Filled.RestartAlt else Icons.Filled.Bolt,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(runLabel, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                }
             }
+        }
+        if (detail.isNotBlank()) {
+            Text(
+                detail, Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodyMedium, color = TextSecondary
+            )
+        }
+    }
+}
 
-            Spacer(Modifier.height(10.dp))
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConnectionStatus(label: String, color: Color) {
+    FlowRow(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            stringResource(R.string.shizuku_name),
+            Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+            style = MaterialTheme.typography.bodyMedium, color = TextPrimary
+        )
+        Row(
+            Modifier.background(color.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(Modifier.size(7.dp).background(color, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = color)
+        }
+    }
+}
 
-            // ── Status line ──────────────────────────────────────────
-            if (statusText.isNotBlank()) {
+@Composable
+private fun RunButton(
+    label: String, enabled: Boolean, running: Boolean, rooted: Boolean, onRun: () -> Unit
+) {
+    Button(
+        onClick = onRun,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        contentPadding = PaddingValues(horizontal = Gutter, vertical = 12.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Accent, contentColor = OnAccent,
+            disabledContainerColor = Surface2,
+            disabledContentColor = if (running) TextPrimary else TextSecondary
+        )
+    ) {
+        if (running) {
+            CircularProgressIndicator(
+                Modifier.size(20.dp), color = if (enabled) OnAccent else Accent, strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                if (rooted) Icons.Filled.RestartAlt else Icons.Filled.Bolt,
+                contentDescription = null, modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun StatusMessage(text: String, color: Color, settleProgress: Float?) {
+    Column(
+        Modifier.fillMaxWidth().background(color.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
+        if (settleProgress != null) {
+            LinearProgressIndicator(
+                progress = { settleProgress }, modifier = Modifier.fillMaxWidth(),
+                color = Warn, trackColor = Warn.copy(alpha = 0.18f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ControlRow(
+    group: String,
+    title: String,
+    description: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    activeColor: Color = Accent,
+    enabled: Boolean = true
+) {
+    Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
-                    statusText,
-                    Modifier.fillMaxWidth(),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = statusColor,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    group, style = MaterialTheme.typography.labelMedium,
+                    color = if (checked) activeColor else TextSecondary
                 )
-                Spacer(Modifier.height(6.dp))
+                Text(
+                    title, style = MaterialTheme.typography.titleMedium,
+                    color = if (enabled) TextPrimary else TextSecondary
+                )
             }
-
-            Spacer(Modifier.height(6.dp))
-
-            // ── Auto-root switch ─────────────────────────────────────
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = Surface1),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.auto_title),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
-                        Text(
-                            stringResource(R.string.auto_desc),
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
-                    }
-                    Switch(
-                        checked = autoRoot,
-                        onCheckedChange = onAutoToggle,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = OnAccent,
-                            checkedTrackColor = Accent,
-                            uncheckedThumbColor = TextSecondary,
-                            uncheckedTrackColor = Surface2
-                        )
-                    )
-                }
-
-                HorizontalDivider(
-                    Modifier.padding(horizontal = 18.dp),
-                    color = Surface2
+            Switch(
+                checked = checked, onCheckedChange = onChange, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = title },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = OnAccent, checkedTrackColor = activeColor,
+                    uncheckedThumbColor = TextSecondary, uncheckedTrackColor = Surface2,
+                    uncheckedBorderColor = ControlOutline
                 )
+            )
+        }
+        Text(description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+    }
+}
 
-                // ── Safe-boot switch: block KSU modules + script dirs ──
-                Row(
-                    Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.safe_title),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
-                        Text(
-                            stringResource(R.string.safe_desc),
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
-                    }
-                    Switch(
-                        checked = safeMode,
-                        onCheckedChange = onSafeToggle,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = OnAccent,
-                            checkedTrackColor = Warn,
-                            uncheckedThumbColor = TextSecondary,
-                            uncheckedTrackColor = Surface2
-                        )
-                    )
-                }
-
-                HorizontalDivider(
-                    Modifier.padding(horizontal = 18.dp),
-                    color = Surface2
-                )
-
-                // ── Soft reboot switch: rerun module stages + restart zygote ──
-                Row(
-                    Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.soft_title),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
-                        Text(
-                            stringResource(R.string.soft_desc),
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
-                    }
-                    Switch(
-                        checked = softRebooting,
-                        onCheckedChange = onSoftRestartToggle,
-                        enabled = rootDot == Accent && !isRunning && !softRebooting,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = OnAccent,
-                            checkedTrackColor = Accent,
-                            uncheckedThumbColor = TextSecondary,
-                            uncheckedTrackColor = Surface2
-                        )
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            // ── Log terminal ─────────────────────────────────────────
+@Composable
+private fun LogPanel(logs: List<String>) {
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    val listState = rememberLazyListState()
+    val entryCount = logs.size
+    // Reopening an unchanged log should keep the reader's position.
+    var followTail by remember(entryCount) { mutableStateOf(true) }
+    val action = stringResource(if (expanded) R.string.collapse_log else R.string.expand_log)
+    Surface(shape = PanelShape, color = Term, border = PanelBorder) {
+        Column {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                Modifier.fillMaxWidth().background(Surface1)
+                    .clickable(role = Role.Button, onClickLabel = action) { expanded = !expanded }
+                    .heightIn(min = 52.dp).padding(horizontal = Gutter, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Filled.Description,
-                    contentDescription = null,
-                    tint = TextSecondary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Filled.Terminal, null, Modifier.size(20.dp), tint = Accent)
                 Text(
-                    stringResource(R.string.log_label),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextSecondary,
-                    letterSpacing = 2.sp
+                    stringResource(R.string.log_label), Modifier.weight(1f).padding(horizontal = 10.dp),
+                    style = MaterialTheme.typography.labelMedium, color = TextPrimary
+                )
+                Icon(
+                    if (expanded) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null, tint = TextSecondary
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .weight(1f)
-                    .padding(bottom = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = Term),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                val listState = rememberLazyListState()
-                LaunchedEffect(logs.size) {
-                    if (logs.isNotEmpty()) listState.animateScrollToItem(logs.size - 1)
-                }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                ) {
-                    items(logs) { line ->
-                        val color = when {
-                            line.contains("ROOT OK") || line.contains("KSU_LOADED") ||
-                                line.contains("성공") || line.contains("verified") -> Accent
-                            line.contains("실패") || line.contains("error") ||
-                                line.contains("[-]") -> Danger
-                            line.contains("[!]") || line.contains("warn") -> Warn
-                            else -> Color(0xFFB7C2CE)
+            if (expanded) {
+                HorizontalDivider(color = Outline)
+                if (entryCount == 0) {
+                    Text(
+                        stringResource(R.string.empty_log), Modifier.padding(Gutter),
+                        style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                        color = TextSecondary
+                    )
+                } else {
+                    LaunchedEffect(entryCount) {
+                        if (followTail) {
+                            listState.animateScrollToItem(entryCount - 1)
+                            followTail = false
                         }
-                        Text(
-                            line,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = color
-                        )
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 288.dp),
+                        contentPadding = PaddingValues(Gutter),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(logs) { line ->
+                            Text(
+                                line, style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace, color = logColor(line)
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private fun logColor(line: String) = when {
+    line.contains("ROOT OK") || line.contains("KSU_LOADED") ||
+        line.contains("성공") || line.contains("verified") -> Accent
+    line.contains("실패") || line.contains("error") || line.contains("[-]") -> Danger
+    line.contains("[!]") || line.contains("warn") -> Warn
+    else -> Color(0xFFB7C2CE)
 }

@@ -1528,7 +1528,17 @@ static void write_umh_script(void)
         "  /system/bin/logcat --version\n"
         "  exec sh /data/local/tmp/ksu_stage.sh\n"
         "'\n"
-        "echo \"[umh] outer rc=$?\"\n";
+        /* unshare -m keeps shared mount propagation, so the bind over
+         * /system/bin/logcat also appears in init's mount namespace. Once
+         * the stage is finished we no longer need the KDP-safe path, so
+         * unmount it here: it removes the shared peer from the global
+         * namespace and restores the real logcat for adb shell. */
+        "RC=$?\n"
+        "umount /system/bin/logcat 2>/dev/null "
+        "&& echo \"[umh] logcat restored\" "
+        "|| echo \"[umh] logcat umount failed\"\n"
+        "echo \"[umh] outer rc=$RC\"\n"
+        "exit $RC\n";
     int fd = open("/data/local/tmp/samtimer/umh_action.sh",
                   O_WRONLY | O_CREAT | O_TRUNC, 0755);
 

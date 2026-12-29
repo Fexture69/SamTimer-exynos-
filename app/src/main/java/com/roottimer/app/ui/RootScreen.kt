@@ -121,7 +121,7 @@ fun RootScreen(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            "v1.1",
+                            "v1.2",
                             Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             fontSize = 11.sp,
                             color = TextSecondary

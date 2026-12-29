@@ -5,6 +5,14 @@ safe soft reboot verified** on Android 17 / One UI 9. The profile constants are
 specific to firmware `S926BXXSJEZK1`; do not reuse them for another model,
 build, or region without re-deriving them.
 
+Payload refresh (2026-12-30): `libksud.so` / embedded LKM rebuilt from
+KernelSU-Next `test` branch `02044c15` (`33786`, UAPI `7`, Samsung
+KDP/RKP/DEFEX + `CONFIG_KSU_SAMSUNG_NO_PATCH_TEXT=y`) with the Root-My-Galaxy
+hardware compat patch applied (Qualcomm model fallback + late-load `avc_spoof`
+arm). Static checks pass (257/257 undefined imports present in the S926B
+`vmlinux.elf`, `__versions` empty, official manager cert hash `79e590…` matches).
+The updated daemon has not yet been run on this device.
+
 ## Device and firmware (read from the device on 2026-12-21)
 
 | Field | Value |
@@ -53,16 +61,22 @@ this build.
 
 - Build: Gradle 8.13 wrapper, AGP 8.7.0, Kotlin 2.0.21, JDK 17 bytecode (local
   validation used JDK 21), Android SDK platform 34, NDK `27.2.12479018`.
-- App: `com.roottimer.app` (SamTimer fork), version `1.1` (`versionCode 2`).
+- App: `com.roottimer.app` (SamTimer fork), version `1.2` (`versionCode 3`).
   Built with `gradle assembleDebug`; APK at
   `app/build/outputs/apk/debug/app-debug.apk`.
 - Shizuku: running via wireless debugging; SamTimer has Shizuku permission.
   `RootService` runs as shell uid 2000 (`com.roottimer.app:roottimer`,
   `u:r:shell:s0`).
-- KernelSU-Next manager: `com.rifsxd.ksunext` `v3.4.2` (`versionCode 33355`).
+- KernelSU-Next manager: `com.rifsxd.ksunext`, a UAPI 7 build — latest
+  `dev`/CI manager APK `v3.4.2-423-g58093009` (`versionCode 33778`).
 - Late-load daemon: prebuilt `app/src/main/jniLibs/arm64-v8a/libksud.so`
-  (`ksud 3.4.2 (uapi: 5)`), staged by the app to
-  `/data/local/tmp/samtimer/ksud` and `/data/local/tmp/.ksud-stage`.
+  (`ksud v3.4.2-431-g02044c15 (33786-7, uapi: 7)`, 4,419,024 B, SHA-256
+  `eb9fc62c…`), built from KernelSU-Next `test` branch `02044c15` plus the
+  Root-My-Galaxy test-line compat patch and embedding
+  `android14-6.1_kernelsu.ko` (`33786`, Samsung KDP/RKP/DEFEX +
+  `NO_PATCH_TEXT`, 667,120 B, SHA-256 `495f250d…`, `__versions` size 0). Staged
+  by the app to `/data/local/tmp/samtimer/ksud` and
+  `/data/local/tmp/.ksud-stage`.
 - Exploit: `libtimer.so umhpipe` (CVE-2026-98260 timer UAF) -> forged uid-0
   context -> `/system/bin/logcat` bind-mounted to ksud in a private mount
   namespace -> `ksud late-load --allow-shell --package-name com.rifsxd.ksunext`

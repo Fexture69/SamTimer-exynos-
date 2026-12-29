@@ -61,7 +61,7 @@ Tested and confirmed working on:
 | | |
 |---|---|
 | Exploit | CVE-2026-98260 (`timer.c` payload, built by Gradle) |
-| Root module | KernelSU-Next 3.4.2 (`ksud-next-generic-kdp`, android14-6.1 no-patch-text) |
+| Root module | KernelSU-Next `test` branch `02044c15` (`v3.4.2-431-g02044c15`, version `33786`, UAPI `7`), Samsung KDP/RKP/DEFEX + no-patch-text, `android14-6.1` LKM |
 
 ## ✨ Features
 
@@ -78,7 +78,7 @@ Tested and confirmed working on:
 ## 📦 Requirements
 
 1. **Shizuku**, running via wireless debugging. For auto-root: enable Shizuku's boot auto-start and grant its permission to SamTimer once.
-2. **KernelSU-Next manager** (`com.rifsxd.ksunext`) installed — `su` is only granted to apps the manager authorizes.
+2. **KernelSU-Next manager** (`com.rifsxd.ksunext`) installed — a **UAPI 7** build, e.g. the latest `dev`/CI manager APK (`v3.4.2-423-g58093009`, version `33778`). The older `v3.4.2` release (`33355`, UAPI `5`) will show “Manager update required” against this driver. `su` is only granted to apps the manager authorizes.
 3. In KernelSU-Next, keep **Settings → SU compatibility** enabled so authorized apps can gain root via `su`. If the dashboard shows `SUCOMPAT DISABLED`, turn it on (or run `ksud feature set su_compat 1` and `ksud feature save` as root).
 
 ---
@@ -88,7 +88,7 @@ Tested and confirmed working on:
 ### Step 1 — Download the 3 required apps
 
 1. **SamTimer APK** — the pre-built `app-debug.apk` from this repo's [Releases page](https://github.com/Floppa-is-cool/SamTimer-exynos-/releases)
-2. **KernelSU-Next APK** — latest release from KernelSU-Next on GitHub *(regular KernelSU will not work)*
+2. **KernelSU-Next APK** — a UAPI 7 manager build: latest `dev`/CI artifact from KernelSU-Next on GitHub, e.g. `v3.4.2-423-g58093009` (`33778`) *(regular KernelSU will not work; the old `3.4.2` release `33355` is UAPI 5)*
 3. **Shizuku** — from the Google Play Store
 
 ### Step 2 — Set up Shizuku
@@ -122,7 +122,7 @@ Tested and confirmed working on:
 ```
 
 - `app/src/main/cpp/timer.c` is compiled into `app/src/main/jniLibs/arm64-v8a/libtimer.so` by the `buildPayload` task (NDK is auto-detected: `ANDROID_NDK_HOME` → `local.properties` → SDK → `~/android-ndk-r27c`)
-- `libksud.so` is a prebuilt KernelSU-Next late-load daemon
+- `libksud.so` is a prebuilt KernelSU-Next late-load daemon (`v3.4.2-431-g02044c15`, `33786`, UAPI `7`, 4,419,024 B, SHA-256 `eb9fc62c1a981b82dea36e0fa92adfc9e226a4f5d35265b3ff7c90504bbfcd07`) built from the upstream `test` branch plus the Root-My-Galaxy hardware compat patch (model fallback + late-load `avc_spoof` arm), embedding `android14-6.1_kernelsu.ko` (Samsung KDP/RKP/DEFEX, no-patch-text; 667,120 B, SHA-256 `495f250d0442502472c43790f419b89eec24188701f579dc6b1619c01d789075`)
 - `./gradlew clean` removes all generated outputs (the prebuilt `libksud.so` is kept)
 
 ## ▶️ Usage
@@ -174,8 +174,8 @@ Community thread on safe vs. risky modules for temp root: [r/androidroot — Mod
 ## ⚙️ How It Works (Chain)
 
 1. `timer.c` leaks the child cred through the kmem trace, clears the DEFEX `creds_hash` slot, installs a forged uid-0 cred (the `selinux_state` write lands at -7 so `initialized` survives — an 8-byte zero at offset 0 kills the policy-loaded flag and breaks every property write)
-2. The root worker adopts `u:r:init:s0`, binds `ksud` over `/system/bin/logcat` inside a private mount namespace (KDP-safe exec) and runs `late-load --package-name com.rifsxd.ksunext`
-3. KernelSU-Next loads (no-patch-text build — live text patching panics on Exynos 2400); SELinux is restored to enforcing by `ksud`
+2. The root worker adopts `u:r:init:s0`, binds `ksud` over `/system/bin/logcat` inside a private mount namespace (KDP-safe exec) and runs `late-load --allow-shell --package-name com.rifsxd.ksunext`
+3. KernelSU-Next loads (upstream `test` branch `02044c15`, no-patch-text build — live text patching panics on Exynos 2400); SELinux is restored to enforcing by `ksud`
 4. Success is verified through the KSU driver's `reboot()` backdoor ioctl
 5. Failed-plant zombies are made reap-safe first — their posix-cpu-timer queue leftmost pointers are zeroed through the write primitive, so `posix_cpu_timers_exit` finds empty queues and the reap cannot touch the stale node — then reaped on the spot. Nothing is left parked, and there is never a zombie for init to reap later; a park is only a last-resort fallback when a repair plant cannot land
 
@@ -187,8 +187,8 @@ Community thread on safe vs. risky modules for temp root: [r/androidroot — Mod
 - **yoro1836/SamTimer** — original upstream repository
 - **BuSung-dev/Root-My-Galaxy** — the verified Samsung KSU late-load flow this app mirrors (`su_daemon.c` shape, `.ksud-stage` staging, manager pairing)
 - **BuSung-dev/Root-My-Galaxy-Payloads** — per-target `ksud`/`kernelsu.ko` pairs and the Samsung KDP/RKP/DEFEX port methodology (exact-release vermagic, no-patch-text for Exynos)
-- **rushiranpise/Root-My-Galaxy-Payloads** — Samsung delta patches for KernelSU 3.2.5–3.4.2, KernelSU-Next and ReSukiSU; `ksud-next-generic-kdp` (KernelSU-Next 3.4.2) used here
-- **tiann/KernelSU · KernelSU-Next/KernelSU-Next** — the root module lineage
+- **rushiranpise/Root-My-Galaxy-Payloads** — Samsung KDP/RKP/DEFEX payload methodology and Samsung delta patches for KernelSU 3.2.5–3.4.2, KernelSU-Next and ReSukiSU (the previous v3.4.2 driver was `ksud-next-generic-kdp`)
+- **tiann/KernelSU · KernelSU-Next/KernelSU-Next** — the root module lineage; this build uses KernelSU-Next `test` branch `02044c15` with upstream Samsung KDP/RKP/DEFEX compatibility (`838c2847`..`02044c15`)
 - **DirtyFrag** (CVE-2026-43284, DFRoot lineage) — the autorun / failed-run-interlock pattern
 - **Shizuku** — shell-uid execution without a PC
 

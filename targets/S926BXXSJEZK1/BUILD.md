@@ -11,7 +11,13 @@ KDP/RKP/DEFEX + `CONFIG_KSU_SAMSUNG_NO_PATCH_TEXT=y`) with the Root-My-Galaxy
 hardware compat patch applied (Qualcomm model fallback + late-load `avc_spoof`
 arm). Static checks pass (257/257 undefined imports present in the S926B
 `vmlinux.elf`, `__versions` empty, official manager cert hash `79e590…` matches).
-The updated daemon has not yet been run on this device.
+Device run (2026-12-30): auto-root after reboot succeeded on the S926B Android
+17 unit with this payload — KernelSU-Next Manager shows **Working / LKM
+(GKI2) / Jailbreak mode**, kernel **v3.4.2 (33786-7)** with manager
+**v3.4.2-423-g58093009 (33778-7)**, `su -c id` returns `uid=0(root)`
+`u:r:ksu:s0`, `kernelsu 557056 1 - Live` in `/proc/modules`. dmesg shows
+Samsung KDP/DEFEX compatibility, `live patching disabled on Samsung EL2`,
+late-load RKP syscall fallback, and the late-load `avc_spoof` arm.
 
 ## Device and firmware (read from the device on 2026-12-21)
 

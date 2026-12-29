@@ -48,7 +48,7 @@ Tested and confirmed working on:
 - **Galaxy S24 FE (Exynos 2400e)** — `SM-S721B` / `r12s`, kernel `6.1.162-android14-11`, One UI 9 *(uses the e1s / Exynos 2400 profile — identical architecture)*
 - **Galaxy S24 (Exynos 2400)** — `SM-S921N` / `e1s` *(original upstream test device)*
 - **S24 / S24+ / S24 FE / S25 FE**  confirmed on both the September and October security patches
-- **Galaxy S24+ (Exynos 2400)** — `SM-S926B` / `e2s`, India `S926BXXSJEZK1` on Android 17 / One UI 9 (SDK 37), kernel `6.1.162-android14-11` — verified 2026-12-21; see [`targets/S926BXXSJEZK1/BUILD.md`](targets/S926BXXSJEZK1/BUILD.md)
+- **Galaxy S24+ (Exynos 2400)** — `SM-S926B` / `e2s`, India `S926BXXSJEZK1` on Android 17 / One UI 9 (SDK 37), kernel `6.1.162-android14-11` — verified 2026-12-21; KernelSU-Next `33786-7` (UAPI 7) payload with manager `33778-7` verified 2026-12-30; see [`targets/S926BXXSJEZK1/BUILD.md`](targets/S926BXXSJEZK1/BUILD.md)
 
 ### Device profiles
 
